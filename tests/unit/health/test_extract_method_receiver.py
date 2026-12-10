@@ -566,3 +566,37 @@ def test_java_bare_field_writes_are_not_passed_as_params() -> None:
             assert "seen" not in s.params
             assert s.uses_receiver is True
 
+
+def test_java_try_with_resources_variable_passed_as_param() -> None:
+    src = b"""
+    class Reader {
+      void readAll(boolean flag) throws Exception {
+        try (var stream = openStream()) {
+          if (flag) {
+            int a = stream.read();
+            int b = stream.read();
+            if (a > 0) {
+              int c = a + b;
+              System.out.println(c);
+            } else {
+              int d = b - a;
+              System.out.println(d);
+            }
+            if (b < 0) {
+              System.out.println(stream.read());
+            }
+          }
+        }
+      }
+    }
+    """
+    res = analyze_file("Reader.java", "java", src, flagged_only=False)
+    fn = res.functions[0]
+    lmap = get_language_map("java")
+    dialect = get_defuse_dialect("java")
+    receiver = dialect.receiver(fn.fn_node, lmap)
+    extractions = find_extractions(fn, lmap, receiver=receiver)
+    assert extractions
+    assert any("stream" in x.params for x in extractions)
+
+
